@@ -241,7 +241,7 @@ remix md music engine="oss":
 # A provider that fails costs you its attachment, not the run — failures are listed at the end
 # and the exit is nonzero. Nothing here knows what a provider produces: petrograph runs a
 # command and inlines a markdown file, so the private repos keep their own data and their own
-# credentials. Args pass through: --dry-run, --days N, --only microlite, --skip browsing —
+# credentials. Args pass through: --dry-run, --since YYYY-MM-DD, --only microlite, --skip browsing —
 # and a filtered run merges into the session rather than replacing what is already wired.
 # Four of them decide the session rather than the providers, and are written into its
 # front-matter so they hold for every later command on that week:

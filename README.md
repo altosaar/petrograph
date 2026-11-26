@@ -203,7 +203,7 @@ what keeps the private material in the private repositories, with their own cred
 just weekly --only microlite               # one provider; merges into the session
 just weekly --only finances,oura           # several
 just weekly --skip browsing                # everything but one
-just weekly --days 14
+just weekly --since 2026-10-22              # from that date through today, not the last 7 days
 just weekly --dry-run                      # print the commands, run nothing
 ```
 

@@ -64,7 +64,7 @@ What this decides, and why:
 
 Usage:
     ./weekly_context.py                     # every provider, 7 days, then scaffold
-    ./weekly_context.py --days 14
+    ./weekly_context.py --since 2026-10-22  # every provider, from that date through today
     ./weekly_context.py --only finances,oura
     ./weekly_context.py --skip browsing
     ./weekly_context.py --dry-run           # print the commands, run nothing
@@ -395,9 +395,9 @@ def wire(session: Path, attachments: list[Path], diff: Path | None, days: int,
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--days", type=int, default=7,
-                    help="Window for every provider, and `since` for the diff (default: "
-                         "%(default)s).")
+    ap.add_argument("--since", type=dt.date.fromisoformat, metavar="YYYY-MM-DD",
+                    help="First day of the window for every provider, and of the diff, through "
+                         "today (default: the last 7 days).")
     ap.add_argument("--slug", default="compaction",
                     help="Stem for this week's files (default: %(default)s).")
     ap.add_argument("--template", default="sessions/TEMPLATE.md",
@@ -446,8 +446,12 @@ def main() -> None:
                     help="Produce the attachments and stop — do not touch sessions/.")
     args = ap.parse_args()
 
-    if args.days < 1:
-        sys.exit("--days must be at least 1.")
+    today = dt.date.today()
+    if args.since and args.since > today:
+        sys.exit(f"--since {args.since} is in the future.")
+    # Plus one because providers disagree about whether today counts and when a day starts, and
+    # a day reviewed twice costs less than a day that fell between two sessions.
+    days = (today - args.since).days + 1 if args.since else 7
 
     # Asked before a provider runs, not when the scaffold is written: the providers are the
     # slow, billed part of this, and finding out about a mistyped narrator on the far side of
@@ -461,9 +465,8 @@ def main() -> None:
     except ValueError as e:
         sys.exit(str(e))
 
-    today = dt.date.today()
     out_root = args.out_root.expanduser().resolve()
-    providers = read_providers(args.conf.expanduser(), args.days, today, args.slug, out_root)
+    providers = read_providers(args.conf.expanduser(), days, today, args.slug, out_root)
     names = {p.name for p in providers}
     for flag, given in (("--only", args.only), ("--skip", args.skip)):
         if unknown := {n.strip() for n in given.split(",") if n.strip()} - names:
@@ -541,11 +544,11 @@ def main() -> None:
                 "    to the session that already exists. Edit it, or delete it and run this\n"
                 "    again.")
         filtered = bool(args.only or args.skip)
-        if listed := wire(session, done, diff, args.days, merge=filtered):
+        if listed := wire(session, done, diff, days, merge=filtered):
             kept = len(listed) - len(done)
             say(f"    {'merged' if filtered else 'wired'} {len(done)} attachment(s)"
                 + (f" alongside {kept} already there" if kept > 0 else "")
-                + (", the diff" if diff else "") + f", and since: {args.days}")
+                + (", the diff" if diff else "") + f", and since: {days}")
         else:
             say("    no `attachments:` key in the front-matter — wire these in by hand:\n"
                 f"      attachments: {', '.join(str(p) for p in done)}")
