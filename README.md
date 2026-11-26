@@ -135,8 +135,8 @@ stages are approximations and say so where they are defined: the de-harsh (four 
 against soothe's hundred tracking ones) and the reverb (Freeverb has no early reflections, so
 Pro-R's *Distance* and *Character* are dropped rather than faked).
 
-The choice propagates through `just mix <voice> <track> "" vst`, `just render <md> <track> 1
-<voice-id> vst`, `eleven_tts.py --mix-engine vst`, or a `music-engine: vst` line in a session's
+The choice propagates through `just mix <voice> <track> "" vst`, `just render vst <voice-id> <md>
+<track>`, `eleven_tts.py --mix-engine vst`, or a `music-engine: vst` line in a session's
 front-matter. Stage flags are generic: `--no-deharsh`, `--no-tape`, `--tape-drive`,
 `--tape-hiss` mean the right thing on either engine.
 
@@ -290,15 +290,16 @@ bullets a full stop so the voice lands instead of running on.
 ```sh
 just render sessions/2026-05-15/lifelog-2026-05-15.md 'track.flac'
 just render <letter> 'one.flac,two.flac'             # in order, then loops
-just render <letter> 'track.flac' 2                  # more breathing room
-just render <letter> 'track.flac' 1 "" vst           # the licensed plug-ins
-just render <letter> 'track.flac' 1 "" oss chatterbox  # narrated locally
+just render 2 <letter> 'track.flac'                  # more breathing room
+just render vst <letter> 'track.flac'                # the licensed plug-ins
+just render chatterbox <letter> 'track.flac'         # narrated locally
 ```
 
-The backing track is required and positional; comma-separate for several and quote the list.
-The trailing arguments are, in order: sentence pause (`0` off, `1` default, `2` more), voice id,
-mixer engine, and narrator. `just render` refuses to spend credits while the letter is still
-the stub.
+The letter and the backing track always come last, so both can be dragged in from Finder;
+comma-separate several tracks and quote the list. Options go before them, in any order, each
+recognised by its shape: a number is the sentence pause (`0` off, `1` default, `2` more),
+`oss`/`vst` the mixer engine, `eleven`/`chatterbox` the narrator, anything else a voice id.
+`just render` refuses to spend credits while the letter is still the stub.
 
 ## opencode instead of Claude
 

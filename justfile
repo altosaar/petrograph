@@ -90,7 +90,13 @@ estimate md pause="1" music="" tts="":
 #   lifelog-<date>.mp3            the master — voice + ducked music, through the tape. Play this.
 #   lifelog-<date>-voice.wav      the narration on its own, 24-bit — the master is the one encode
 #   lifelog-<date>-stem.wav       colored voice on its own, 24-bit, for re-mixing
-# 1st arg = a markdown file, normally sessions/<date>/lifelog-<date>.md. Inside sessions/ the
+# Options first, then the two paths last, so both can be dragged in from Finder:
+#   just render [options…] <letter.md> <track(s)>
+#   just render vst 2 sessions/2026-11-19/lifelog-2026-11-19.md '/path/to/track.flac'
+# Each option is recognised by what it looks like, so they go in any order and any can be left
+# out: a number = sentence-pause dashes (default 1); oss|vst = mixer engine (default oss);
+# eleven|chatterbox = who narrates; anything else = an ElevenLabs voice id. "" is ignored.
+# The letter = a markdown file, normally sessions/<date>/lifelog-<date>.md. Inside sessions/ the
 # folder names the audio, so every week's letter gets its own mp3 and the whole
 # session — what you fed Claude, the letter, the audio — stays one flat folder. The letter
 # carries that name already, since the audio is the one thing that leaves the folder.
@@ -100,28 +106,44 @@ estimate md pause="1" music="" tts="":
 # there — and asks, loudly, before replacing a render already in the folder. Audio is
 # gitignored, so a master written over is gone; PETROGRAPH_OVERWRITE=1 answers yes in advance
 # for an unattended run that means to replace what is there.
-# 2nd arg = backing track(s). Comma-separate for several: they play in order, each crossfading
+# The track = backing track(s). Comma-separate for several: they play in order, each crossfading
 # into the next, and the whole sequence loops if the narration outlasts it — so two tracks go
 # A, B, A, B rather than stranding you in B. Quote the whole list; paths may contain spaces,
 # and commas too — the separator is resolved against the disk, so the longest run that names
 # a real file wins, which is what album folders like `{Label Co., Ltd. TECD-1}` need.
-# 3rd arg = sentence-pause dashes; 4th = voice id; 5th = mixer engine, oss (default) or vst.
 # Header/bullet/newline pauses use eleven_tts.py's own defaults (3/2/2) — call the tool
 # directly to override them.
-# 6th arg = who narrates: eleven (the default, and what every session so far was rendered
+# Narrator: eleven (the default, and what every session so far was rendered
 # with) or chatterbox, which synthesises on this machine and sends the letter nowhere. Leave
 # it empty for whatever $PETROGRAPH_TTS_ENGINE says, and eleven if it says nothing. Under
-# chatterbox the 3rd and 4th args do not apply — pauses are silence rather than hyphens, and
+# chatterbox the pause and voice options do not apply — pauses are silence rather than hyphens, and
 # the voice is share/voices/victoria.wav if you have captured one; `just chatterbox` takes a
 # different clip.
 # Synthesised chunks are cached under share/.tts-cache as they come back, so a run that dies
 # partway (quota, network) keeps what it paid for: re-run the same command and only the
 # missing chunks are billed. `./tools/eleven_tts.py <md> --chunk 300 --dry-run` prices it first.
 # END-TO-END: markdown → narration → voice chain → ducked backing track → tape master buss
-render md music pause="1" voice="WeAAwKYcS06VmXw086yZ" engine="oss" tts="":
+[positional-arguments]
+render +args:
     #!/usr/bin/env bash
     set -euo pipefail
-    md="{{md}}"
+    usage='usage: just render [pause] [oss|vst] [eleven|chatterbox] [voice-id] <letter.md> <track(s)>'
+    [ $# -ge 2 ] || { echo "$usage" >&2; exit 1; }
+    md="${@: -2:1}"; music="${@: -1}"
+    pause=1; voice_id="WeAAwKYcS06VmXw086yZ"; engine_mix=oss; tts=""
+    for a in "${@:1:$#-2}"; do
+        case "$a" in
+            "") ;;
+            *.md|*/*) echo "The letter and the track go last; got '$a' among the options." >&2
+                      echo "$usage" >&2; exit 1 ;;
+            *[!0-9]*) case "$a" in
+                          oss|vst) engine_mix="$a" ;;
+                          eleven|chatterbox) tts="$a" ;;
+                          *) voice_id="$a" ;;
+                      esac ;;
+            *) pause="$a" ;;
+        esac
+    done
     case "$md" in *.md) ;; *) echo "render takes a markdown file, not $md" >&2; exit 1 ;; esac
     [ -f "$md" ] || { echo "No such file: $md" >&2; exit 1; }
     dir=$(cd "$(dirname "$md")" && pwd)
@@ -146,17 +168,14 @@ render md music pause="1" voice="WeAAwKYcS06VmXw086yZ" engine="oss" tts="":
     # …and which engine narrates is _speech.py's decision, for the same reason: the flag beats
     # the environment beats eleven, and that rule should exist once rather than once here too.
     # Sets engine (eleven|chatterbox) and tts_tool (the script that is it).
-    eval "$(./tools/_speech.py --sh "{{tts}}")"
+    eval "$(./tools/_speech.py --sh "$tts")"
     t0=$(date +%s)
     echo "==> 1/2  narrate  $(basename "$md") → $(basename "$voice")  ($engine_label, $engine_where)"
     # --no-compress, either way: this narration feeds the mixer, whose compressor does the
     # dynamics. Compressing here too squeezes the voice through two unrelated 4:1/3.5:1 stages.
     if [ "$engine" = "eleven" ]; then
-        # An empty voice means "the tool's own default", the way `mix`'s empty `out` does — so
-        # `just render <file> <track> 1 "" vst` can reach the engine without naming a voice.
-        if [ -n "{{voice}}" ]; then voice_arg=(--voice "{{voice}}"); else voice_arg=(); fi
-        "$tts_tool" "$md" ${voice_arg[@]+"${voice_arg[@]}"} --chunk 300 --normalize --no-compress \
-            --sentence-pause {{pause}} --out "$voice"
+        "$tts_tool" "$md" --voice "$voice_id" --chunk 300 --normalize --no-compress \
+            --sentence-pause "$pause" --out "$voice"
     else
         # No voice id and no pause dashes over here: the local engine has no catalogue to look
         # an id up in, and its beats are real silence with their own millisecond defaults.
@@ -165,8 +184,8 @@ render md music pause="1" voice="WeAAwKYcS06VmXw086yZ" engine="oss" tts="":
     mkdir -p "{{share}}" && touch "{{eleven_ran}}"
     t1=$(date +%s)
     echo
-    echo "==> 2/2  voice chain ({{engine}}) → duck → tape master buss → ${stem}.mp3"
-    ./tools/mix_music.py "$voice" --music "{{music}}" --engine {{engine}} \
+    echo "==> 2/2  voice chain ($engine_mix) → duck → tape master buss → ${stem}.mp3"
+    ./tools/mix_music.py "$voice" --music "$music" --engine "$engine_mix" \
         --out "$mix_mp3" --voice-stem "$voice_stem"
     t2=$(date +%s)
     dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$mix_mp3")
